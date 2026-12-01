@@ -6,6 +6,18 @@
 #endif
 #include <Mesh.h>
 
+// RX duty-cycle power saving (RXPS) defaults for a fresh install. Off unless the
+// variant opts in; a value saved with `set radio.rxps ...` (including off) wins.
+#ifndef RXPS_DEFAULT_ENABLED
+  #define RXPS_DEFAULT_ENABLED   0
+#endif
+#ifndef RXPS_DEFAULT_LEVEL
+  #define RXPS_DEFAULT_LEVEL     RX_POWERSAVING_BALANCED_LEVEL     // 6, "balanced"
+#endif
+#ifndef RXPS_DEFAULT_PREAMBLE
+  #define RXPS_DEFAULT_PREAMBLE  RX_POWERSAVING_PROFILE_PREAMBLE   // 16
+#endif
+
 #define CMD_APP_START                 1
 #define CMD_SEND_TXT_MSG              2
 #define CMD_SEND_CHANNEL_TXT_MSG      3
@@ -927,6 +939,10 @@ MyMesh::MyMesh(mesh::Radio &radio, mesh::RNG &rng, mesh::RTCClock &rtc, SimpleMe
   _prefs.rx_boosted_gain = 1; // enabled by default
 #endif
 #endif
+  // PowerSaving variant (RXPS)
+  _prefs.rxps.enabled = RXPS_DEFAULT_ENABLED ? 1 : 0;
+  _prefs.rxps.level = RXPS_DEFAULT_LEVEL;
+  _prefs.rxps.preamble = RXPS_DEFAULT_PREAMBLE;
 }
 
 void MyMesh::begin() {
@@ -992,6 +1008,8 @@ void MyMesh::begin() {
   _store->loadChannels(this);
 
   radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
+  // PowerSaving variant (RXPS): periods depend on SF/BW, so apply after setParams()
+  _prefs.getRadioPrefs()->applyRxPowerSaving(_prefs.sf, _prefs.bw);
   radio_driver.setTxPower(_prefs.tx_power_dbm);
   radio_driver.setRxBoostedGainMode(_prefs.rx_boosted_gain);
 
@@ -1439,6 +1457,8 @@ void MyMesh::handleCmdFrame(size_t len) {
       savePrefs();
 
       radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
+      // PowerSaving variant (RXPS): re-derive the periods for the new SF/BW
+      _prefs.getRadioPrefs()->applyRxPowerSaving(_prefs.sf, _prefs.bw);
       MESH_DEBUG_PRINTLN("OK: CMD_SET_RADIO_PARAMS: f=%d, bw=%d, sf=%d, cr=%d", freq, bw, (uint32_t)sf,
                          (uint32_t)cr);
 
@@ -2614,5 +2634,8 @@ void MyMesh::loop() {
 
 // To check if there is pending work
 bool MyMesh::hasPendingWork() const {
-  return _mgr->getOutboundTotal() > 0 || dirty_contacts_expiry != 0;
+  // PowerSaving variant (RXPS): keep loop() running while the periodic
+  // noise-floor calibration samples RSSI in continuous RX.
+  return _mgr->getOutboundTotal() > 0 || dirty_contacts_expiry != 0 ||
+         _prefs.getRadioPrefs()->isRxPowerSavingCalibrationActive();
 }

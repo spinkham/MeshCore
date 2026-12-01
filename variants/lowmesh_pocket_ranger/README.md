@@ -44,6 +44,57 @@ piezo are inferred from the pin configuration. Verify them on hardware.
   before `isEink()`, since this variant has no display.
 - **Power.** The MCU idle sleep in `examples/companion_radio/main.cpp` is untouched.
 
+## RX power saving (RXPS)
+
+The SX1262 receives in a duty cycle instead of listening continuously: short RX
+windows with sleep in between, sized so that a sender's preamble always overlaps
+a window. Ported from the IoTThinks PowerSaving firmware
+(https://github.com/IoTThinks/MeshCore, branches `PowerSaving-v18`/`Dev-PS18`,
+MIT; Kevin Le "IoTThinks" and Jarosław Domański "Dom4n"). Code:
+`src/helpers/radiolib/RXPowerSaving.*`, `RXPowerSavingCLI.*`,
+`SX1262RxPowerSaving.h`, plus hooks in `RadioLibWrappers.*`,
+`CustomSX1262*.h`, `CommonRadioPrefs.*`, `CompanionNodePrefs.h` and the
+companion `MyMesh.cpp`.
+
+- **Default: on, "balanced"** (level 6, 16-symbol preamble profile) on a fresh
+  install, set by `-D RXPS_DEFAULT_ENABLED=1 -D RXPS_DEFAULT_LEVEL=6
+  -D RXPS_DEFAULT_PREAMBLE=16` in this env only. Every other env defaults to off
+  (upstream behaviour). The env also sets `-D MC_TCXO_DELAY_US=1600` (the
+  IoTThinks value; RadioLib's default is 5000 us), which shortens every
+  duty-cycle wake.
+- **CLI** (companion CLI, from the app's command console, USB serial or remote CLI):
+  - `get radio.rxps` - `desired` (saved on/off), `effective` (`armed` or
+    `continuous`), `supported`, `err`, `fail` (arm failures), `level`, `catch`
+    (preamble symbols still caught), `preamble`, `rx`/`sleep` in us, and
+    `erx`/`eslp` when the driver adjusted the window.
+  - `set radio.rxps off|on|conservative|balanced|max|overdrive|riskyWorkingMax`
+    (`on` = `conservative` = level 3, `balanced` = 6, `max` = 8).
+  - `set radio.rxps level <1-10> [preamble <16|32>]`, or manual
+    `set radio.rxps <rx_us> <sleep_us>`.
+- **Turning it off:** `set radio.rxps off`. Settings are stored in
+  `/prefs.json` (`radio.rxps_en`, `rxps_level`, `rxps_preamble`, `rxps_rx_us`,
+  `rxps_sleep_us`); a saved value, including off, wins over the build default.
+  Prefs written by older firmware have no such keys, so the default applies.
+
+Caveats (from the IoTThinks docs and this port):
+
+- Levels 9 (`overdrive`) and 10 (`riskyWorkingMax`) run outside the SX1262
+  datasheet timing rule; level 10 drops ~2% of packets by design. Levels 1-8
+  stay inside it.
+- A profile that does not fit the current SF/BW is rejected; after a radio
+  change it leaves the radio in continuous RX with `err=-10001` while keeping
+  the saved choice. After three failed arm attempts the radio stays in
+  continuous RX until the setting changes. `set radio` applies at reboot.
+- Listen-before-talk: preamble/header detection (`isReceiving()`) works in the
+  RX windows as upstream, but the `int.thresh` RSSI check is skipped while the
+  chip sleeps, and the noise floor is re-measured only once a minute (up to 5 s
+  of continuous RX, during which the MCU does not idle-sleep). Hardware CAD
+  (`set cad on`) stops the duty cycle, scans, and re-arms.
+- The fork's timings were measured on other SX1262 modules (T096, Tracker V2,
+  Waveshare, ThinkNode M3); the 1600 us TCXO delay has not been measured on
+  this device. If reception is poor, try `set radio.rxps off` first; if radio
+  init itself misbehaves, rebuild without `MC_TCXO_DELAY_US`.
+
 ## Flashing
 
 Standard RAK4631 / Adafruit nRF52 bootloader: double-tap reset to enter the

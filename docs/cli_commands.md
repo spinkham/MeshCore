@@ -313,6 +313,31 @@ Refer to the node's manual for the correct settings to use.
 
 ---
 
+#### View or change RX power saving (RXPS, Companion only, SX1262)
+**Usage:**
+- `get radio.rxps`
+- `set radio.rxps off|on|conservative|balanced|max|overdrive|riskyWorkingMax`
+- `set radio.rxps level <1-10> [preamble <16|32>]`
+- `set radio.rxps max|overdrive|riskyWorkingMax preamble <16|32>`
+- `set radio.rxps <rx_us> <sleep_us>`
+
+**Parameters:**
+- `on` = `conservative` = level 3; `balanced` = level 6; `max` = level 8. `overdrive` (9) and `riskyWorkingMax` (10) run outside the SX1262 datasheet timing rule; level 10 drops ~2% of packets by design.
+- `preamble`: the sender preamble the windows are sized for. Named profiles assume 16 symbols (older senders); a bare `level <n>` follows the current SF (32 at SF<=8, 16 above).
+- `<rx_us> <sleep_us>`: manual periods, 1000-30000000 µs, kept across SF/BW changes.
+
+**Output of `get`:** `desired` (saved on/off), `effective` (`armed` or `continuous`), `supported`, `err` (last error), `fail` (arm failures), `level`, `catch` (preamble symbols still caught), `preamble`, `rx`/`sleep` (µs). `erx`/`eslp` appear when the SX1262 driver adjusted the RX window for its post-preamble timer.
+
+**Default:** `off`, except on builds that set `RXPS_DEFAULT_ENABLED=1` (LowMesh Pocket-Ranger: `balanced`). A saved setting, including `off`, wins over the build default.
+
+**Notes:**
+- The radio sleeps between short receive windows sized so that a sender's preamble is still caught. Once a minute it listens continuously for up to 5 s to re-measure the noise floor.
+- A profile that does not fit the active SF/BW is rejected; after a radio change it leaves the node in continuous RX with `err=-10001` while the saved choice is kept. Other nonzero `err` values come from the radio driver; after three failed arm attempts the node stays in continuous RX until the setting changes.
+- Other radios (SX127x, SX1268, LLCC68, STM32WL, LR11x0, LR2021) report `supported=no` and stay in continuous RX. Repeater, room server and sensor firmware answer `Error: unsupported`.
+- Ported from the IoTThinks PowerSaving firmware (Kevin Le, Jarosław Domański "Dom4n"), MIT.
+
+---
+
 #### View or change the LoRa FEM receive-path gain state on supported boards
 **Usage:**
 - `get radio.fem.rxgain`

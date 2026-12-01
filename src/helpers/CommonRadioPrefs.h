@@ -1,8 +1,13 @@
 #pragma once
 #include "ConfigSerializer.h"
 #include "KeyValueStore.h"
+// PowerSaving variant (RXPS, ported from IoTThinks/MeshCore, MIT)
+#include "radiolib/RXPowerSaving.h"
 
 class CommonRadioPrefs : public ConfigSerializer, public KeyValueStore {
+  // PowerSaving variant
+  uint8_t _active_sf = 0;
+  float _active_bw = 0;
 protected:
   CommonRadioPrefs() { }
 public:
@@ -56,6 +61,13 @@ public:
 
   virtual uint8_t getFEMTxGain() const = 0;
   virtual void setFEMTxGain(uint8_t g) = 0;
+
+  // PowerSaving variant
+  // A prefs class that persists RXPS settings overrides this; nullptr means the
+  // firmware has no RXPS support and `radio.rxps` answers "unsupported".
+  virtual RxPowerSavingConfig* getRxPowerSavingConfig() { return nullptr; }
+  bool applyRxPowerSaving(uint8_t sf, float bw);
+  bool isRxPowerSavingCalibrationActive() const;
 
   bool handleCommand(const char* command, uint32_t sender_timestamp, char* reply);
 
