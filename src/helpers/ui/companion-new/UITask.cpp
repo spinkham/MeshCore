@@ -1056,7 +1056,7 @@ void UITask::shutdown(bool restart){
   if (restart) {
     _board->reboot();
   } else {
-    if (_display->isEink()) {
+    if (_display != NULL && _display->isEink()) {
       _display->turnOff(true);
     }
     // Power off board including radio, display, GPS and components
@@ -1394,12 +1394,20 @@ void UITask::triggerGPS() {
 void UITask::toggleBuzzer() {
     // Toggle buzzer quiet mode
   #ifdef PIN_BUZZER
+  #ifdef BUZZER_TOGGLE_CHIRP   // audible confirmation for boards without a screen
+    if (buzzer.isQuiet()) {
+      buzzer.turnOn();
+    } else {
+      buzzer.turnOff();
+    }
+  #else
     if (buzzer.isQuiet()) {
       buzzer.quiet(false);
       notify(UIEventType::ack);
     } else {
       buzzer.quiet(true);
     }
+  #endif
     _node_prefs->buzzer_quiet = buzzer.isQuiet();
     the_mesh->savePrefs();
     showAlert(buzzer.isQuiet() ? "Buzzer: OFF" : "Buzzer: ON", 800);

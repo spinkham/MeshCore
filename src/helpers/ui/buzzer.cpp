@@ -55,6 +55,17 @@ void genericBuzzer::quiet(bool buzzer_state) {
 #endif
 }
 
+void genericBuzzer::turnOn() {
+    quiet(false);
+    play(unmute_song);
+}
+
+void genericBuzzer::turnOff() {
+    // start the chirp while still unmuted; loop() keeps playing it out after the mute takes effect
+    play(mute_song);
+    quiet(true);
+}
+
 bool genericBuzzer::isQuiet() {
     return _is_quiet;
 }

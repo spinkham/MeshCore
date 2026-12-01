@@ -33,6 +33,10 @@ public:
   }
 
   const char* getManufacturerName() const override {
+  #ifdef MANUFACTURER_STRING
+    return MANUFACTURER_STRING;   // for RAK4631-compatible boards that reuse this class
+  #else
     return "RAK 4631";
+  #endif
   }
 };
